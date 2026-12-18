@@ -2,6 +2,7 @@ import json
 import os
 import uuid
 from datetime import datetime
+from urllib.parse import quote, unquote_plus
 import boto3
 from PIL import Image
 import io
@@ -27,10 +28,8 @@ def lambda_handler(event, context):
     table_name = os.environ['DYNAMODB_TABLE']
     table = dynamodb.Table(table_name)
     
-    s3_record = event['Records'][0]['s3']
-    source_bucket = s3_record['bucket']['name']
-    source_key = s3_record['object']['key']
-    file_name = source_key.split('/')[-1]
+    s3_record = event['Records'][0]
+    source_bucket, source_key, username, file_name = parse_s3_record(s3_record)
     
     print(f"=== TRACE 2: PARSED PATHS === Source Bucket: {source_bucket} | Key: {source_key}")
     
@@ -38,18 +37,6 @@ def lambda_handler(event, context):
         print("=== TRACE 3: DOWNLOADING FROM S3 ===")
         response = s3_client.get_object(Bucket=source_bucket, Key=source_key)
         image_data = response['Body'].read()
-        
-        # Extract username from S3 key path: uploads/{username}/{filename}
-        path_parts = source_key.split('/')
-        if len(path_parts) >= 2 and path_parts[0] == 'uploads':
-            username = path_parts[1]
-        else:
-            # Fallback: try metadata (for backward compatibility)
-            metadata = response.get('Metadata', {})
-            username = metadata.get('user_id')
-        
-        if not username:
-            raise ValueError(f"Unable to extract username from S3 key: {source_key}")
         
         print(f"=== TRACE 4: DOWNLOAD COMPLETE === Size: {len(image_data)} bytes, User: {username}")
         
@@ -68,8 +55,7 @@ def lambda_handler(event, context):
             buffer = io.BytesIO()
             img_copy.save(buffer, format=file_format)
             buffer.seek(0)
-            
-            destination_key = f"{platform}/{file_name}"
+            destination_key = f"{username}/{photo_id}/{platform}/{file_name}"
             print(f"-> Uploading {platform} variant to: {processed_bucket}/{destination_key}")
             
             s3_client.put_object(
@@ -80,7 +66,8 @@ def lambda_handler(event, context):
                 ContentDisposition='attachment'
             )
             # Use CloudFront URL instead of direct S3 URL
-            resized_urls[platform] = f"{CLOUDFRONT_ASSET_DOMAIN}/{destination_key}"
+            # Re-quote URL for URL format (spaces go back to %2 e.t.c)
+            resized_urls[platform] = f"{CLOUDFRONT_ASSET_DOMAIN}{quote(destination_key)}"
             
         print("=== TRACE 6: WRITING TO DYNAMODB ===")
         
@@ -113,3 +100,16 @@ def lambda_handler(event, context):
         else:
             print("GENERIC EXCEPTION DETAILS:", str(e))
         raise e
+    
+def parse_s3_record(record):
+    """Return the bucket, decoded key, username and filename from an S3 event record."""
+    bucket = record['s3']['bucket']['name']
+    key = unquote_plus(record['s3']['object']['key'])
+
+    parts = key.split('/')
+    if len(parts) < 3 or parts[0] != 'uploads':
+        raise ValueError(f"Unexpected key format: {key}")
+
+    username = parts[1]
+    file_name = parts[-1]
+    return bucket, key, username, file_name

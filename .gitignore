@@ -11,3 +11,5 @@ python/
 package/
 import_resources.log
 import_resources_fixed.log
+backend/__pycache__/
+.venv/__pycache__/
