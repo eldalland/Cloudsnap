@@ -82,7 +82,7 @@ def lambda_handler(event, context):
                     clean_key = s3_path_str.lstrip('/')
                 
                 # REPLACEMENT: Instead of signing an S3 URL, append the clean asset key to your CloudFront distribution domain
-                cloudfront_variants[platform] = f"{CLOUDFRONT_ASSET_DOMAIN}/{clean_key}"
+                cloudfront_variants[platform] = f"{CLOUDFRONT_ASSET_DOMAIN}{clean_key}"
             
             processed_images.append({
                 "user_id": user_id,
