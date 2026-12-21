@@ -223,6 +223,67 @@ function clearTokens() {
   localStorage.removeItem('refresh_token');
 }
 
+// Ask Cognito for new ID and access tokens using the refresh token
+let refreshInProgress = null;
+
+async function refreshTokens() {
+  // If a refresh is already running, wait for it instead of starting another
+  if (refreshInProgress) return refreshInProgress;
+
+  refreshInProgress = (async () => {
+    const refreshToken = localStorage.getItem('refresh_token');
+    if (!refreshToken) return false;
+
+    const response = await fetch(`https://${COGNITO_CONFIG.domain}/oauth2/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'refresh_token',
+        client_id: COGNITO_CONFIG.clientId,
+        refresh_token: refreshToken
+      })
+    });
+
+    if (!response.ok) {
+      // The refresh token has expired or been revoked, so a new sign-in is needed
+      clearTokens();
+      return false;
+    }
+
+    const tokens = await response.json();
+    localStorage.setItem('id_token', tokens.id_token);
+    localStorage.setItem('access_token', tokens.access_token);
+    return true;
+  })();
+
+  try {
+    return await refreshInProgress;
+  } finally {
+    refreshInProgress = null;
+  }
+}
+
+// Read the expiry time from a token
+function isExpired(token) {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1]));
+    return payload.exp * 1000 < Date.now() + 60 * 1000; // refresh 60 seconds early
+  } catch {
+    return true;
+  }
+}
+
+// Return a token that's still valid, refreshing first if needed
+async function getValidToken(name) {
+  let token = localStorage.getItem(name);
+  if (!token || isExpired(token)) {
+    const refreshed = await refreshTokens();
+    if (!refreshed) return null;
+    token = localStorage.getItem(name);
+  }
+  return token;
+}
+
 // 🔧 DEBUG: Commented out - Initialization info
 // console.log("✅ Cognito OAuth initialized");
 
@@ -230,28 +291,7 @@ function clearTokens() {
 
 // Get token from Auth session (for API calls)
 async function getCognitoToken() {
-  const idToken = getIdToken();
-  if (!idToken) {
-    // ⚠️ POPUP: Commented out - Session expired alert
-    // alert("Session expired. Please log in.");
-    return null;
-  }
-  
-  /* Debug: Log token details
-  try {
-    const payload = JSON.parse(atob(idToken.split('.')[1]));
-    console.log("📝 Token payload:", {
-      aud: payload.aud,
-      client_id: payload.client_id,
-      'cognito:username': payload['cognito:username'],
-      exp: new Date(payload.exp * 1000).toISOString(),
-      iss: payload.iss
-    });
-  } catch (e) {
-    console.error("❌ Failed to decode token:", e);
-  }
-  */
-  return idToken;
+  return getValidToken('id_token');
 }
 
 // Show UI for authenticated user
@@ -302,6 +342,7 @@ async function checkUserSession() {
   }
   
   // Now check if user is logged in
+  await getValidToken('id_token'); 
   const user = getCurrentUser();
   if (user) {
     // 🔧 DEBUG: Commented out - Current user info
@@ -437,7 +478,7 @@ async function uploadImage(file) {
   }
 
   try {
-    const token = getAccessToken();
+    const token = await getValidToken('access_token');
     if (!token) return;
 
     const apiResponse = await fetch(`${API_GATEWAY_URL}/get-presigned-url`, {
@@ -463,8 +504,6 @@ async function uploadImage(file) {
       method: 'PUT',
       headers: {
       'Content-Type': file.type, 
-      'x-amz-server-side-encryption': 'aws:kms',
-      'x-amz-server-side-encryption-aws-kms-key-id': 'arn:aws:kms:us-east-1:026344354643:key/2f2e51c1-2235-45e3-82f2-ee0e4d0c6985' //update with key
       },
       body: file 
     });

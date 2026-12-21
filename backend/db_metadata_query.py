@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 
 dynamodb = boto3.resource('dynamodb')
 
-TABLE_NAME = os.environ.get('DYNAMODB_TABLE_NAME', 'cloudsnap')
+TABLE_NAME = os.environ["DYNAMODB_TABLE_NAME"]
 table = dynamodb.Table(TABLE_NAME)
 
 # Get Cloudfront domain from terraform env for this lambda func
