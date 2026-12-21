@@ -65,8 +65,6 @@ def lambda_handler(event, context):
                 'Bucket': bucket_name,
                 'Key': object_key,
                 'ContentType': file_type,
-                'ServerSideEncryption': 'aws:kms',
-                'SSEKMSKeyId': 'arn:aws:kms:us-east-1:026344354643:key/2f2e51c1-2235-45e3-82f2-ee0e4d0c6985'
             },
             ExpiresIn=300
         )

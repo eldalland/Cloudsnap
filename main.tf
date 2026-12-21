@@ -122,10 +122,10 @@ resource "aws_iam_role_policy" "lambda_policy" {
           "s3:ListBucket"
         ]
         Resource = [
-            "arn:aws:s3:::cloudsnap-uploaded",
-            "arn:aws:s3:::cloudsnap-uploaded/*",
-            "arn:aws:s3:::cloudsnap-resized",
-            "arn:aws:s3:::cloudsnap-resized/*"
+          aws_s3_bucket.upload_bucket.arn,
+          "${aws_s3_bucket.upload_bucket.arn}/*",
+          aws_s3_bucket.processed_bucket.arn,
+          "${aws_s3_bucket.processed_bucket.arn}/*"
         ]
       },
       {
@@ -149,7 +149,7 @@ resource "aws_iam_role_policy" "lambda_policy" {
           "kms:Decrypt",
           "kms:DescribeKey"
         ],
-        Resource = "arn:aws:kms:us-east-1:026344354643:key/2f2e51c1-2235-45e3-82f2-ee0e4d0c6985"
+        Resource = data.aws_kms_key.app.arn
       }
     ]
   })
@@ -309,8 +309,6 @@ resource "aws_s3_bucket_cors_configuration" "bucket_cors" {
   cors_rule {
     allowed_headers = [
       "Content-Type",
-      "x-amz-server-side-encryption",
-      "x-amz-server-side-encryption-aws-kms-key-id",
       "x-amz-date",
       "x-amz-content-sha256",
       "Authorization"
@@ -323,7 +321,7 @@ resource "aws_s3_bucket_cors_configuration" "bucket_cors" {
 }
 
 resource "aws_s3_bucket_notification" "bucket_notification" {
-  bucket = "cloudsnap-uploaded" # Ensure this matches your actual bucket name
+  bucket = aws_s3_bucket.upload_bucket.id
 
   lambda_function {
     lambda_function_arn = aws_lambda_function.image_processor.arn
@@ -520,7 +518,7 @@ resource "aws_s3_bucket_policy" "website_bucket" {
         Resource = "${aws_s3_bucket.website_bucket.arn}/*"
         Condition = {
           StringEquals = {
-            "AWS:SourceArn" = "arn:aws:cloudfront::026344354643:distribution/${aws_cloudfront_distribution.static_site.id}"
+            "AWS:SourceArn" = aws_cloudfront_distribution.static_site.arn
           }
         }
       }
@@ -545,7 +543,7 @@ resource "aws_s3_bucket_policy" "processed_bucket" {
         Resource = "${aws_s3_bucket.processed_bucket.arn}/*"
         Condition = {
           StringEquals = {
-            "AWS:SourceArn" = "arn:aws:cloudfront::026344354643:distribution/${aws_cloudfront_distribution.processed_images.id}"
+            "AWS:SourceArn" = aws_cloudfront_distribution.processed_images.arn
           }
         }
       }
