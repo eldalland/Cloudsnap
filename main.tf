@@ -5,7 +5,7 @@ terraform {
     key        = "prod/terraform.tfstate"
     region     = "us-east-1"
     encrypt    = true
-    # Use the full ARN here
+    use_lockfile = true
     kms_key_id = "arn:aws:kms:us-east-1:026344354643:key/2f2e51c1-2235-45e3-82f2-ee0e4d0c6985"
   }
 }
@@ -13,24 +13,6 @@ terraform {
 provider "aws" {
   region = "us-east-1"
 }
-
-# DynamoDB table for Terraform state locking
-resource "aws_dynamodb_table" "terraform_locks" {
-  name           = "terraform-locks"
-  billing_mode   = "PAY_PER_REQUEST"
-  hash_key       = "LockID"
-
-  attribute {
-    name = "LockID"
-    type = "S"
-  }
-
-  tags = {
-    Name = "terraform-state-lock"
-  }
-}
-
-
 
 # Manage the Terraform state bucket
 resource "aws_s3_bucket" "terraform_state" {
@@ -210,6 +192,7 @@ resource "aws_lambda_function" "image_processor" {
     variables = {
       PROCESSED_BUCKET = aws_s3_bucket.processed_bucket.id
       DYNAMODB_TABLE   = aws_dynamodb_table.image_metadata.name
+      CLOUDFRONT_ASSET_DOMAIN = "https://${aws_cloudfront_distribution.processed_images.domain_name}/"
     }
   }
 
@@ -233,6 +216,7 @@ resource "aws_lambda_function" "db_query" {
   environment {
     variables = {
       DYNAMODB_TABLE_NAME = aws_dynamodb_table.image_metadata.name
+      CLOUDFRONT_ASSET_DOMAIN = "https://${aws_cloudfront_distribution.processed_images.domain_name}/"
     }
   }
 
@@ -332,7 +316,7 @@ resource "aws_s3_bucket_cors_configuration" "bucket_cors" {
       "Authorization"
     ]
     allowed_methods = ["PUT", "POST", "GET", "HEAD"]
-    allowed_origins = ["https://dq6v2g6tyalrb.cloudfront.net"]
+    allowed_origins = ["https://${aws_cloudfront_distribution.static_site.domain_name}"]
     expose_headers  = ["ETag"]
     max_age_seconds = 3000
   }
@@ -900,7 +884,7 @@ resource "aws_cloudwatch_metric_alarm" "api_request_flood" {
   alarm_actions       = [aws_sns_topic.api_alerts.arn]
   
   dimensions = {
-   ApiId = "aws_apigatewayv2_api.cloudsnap_api.id" # Replace with your actual API Gateway name
+   ApiId = aws_apigatewayv2_api.cloudsnap_api.id 
   }
 }
 

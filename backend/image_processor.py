@@ -10,8 +10,8 @@ import io
 s3_client = boto3.client('s3')
 dynamodb = boto3.resource('dynamodb')
 
-# CloudFront distribution for serving processed images
-CLOUDFRONT_ASSET_DOMAIN = "https://dq6v2g6tyalrb.cloudfront.net/"
+# CloudFront distribution for serving processed images, from terraform env for this lambda func
+CLOUDFRONT_ASSET_DOMAIN = os.environ["CLOUDFRONT_ASSET_DOMAIN"]
 
 RESIZE_CONFIGS = {
     "facebook": (1200, 630),
