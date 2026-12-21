@@ -9,17 +9,20 @@ dynamodb = boto3.resource('dynamodb')
 TABLE_NAME = os.environ.get('DYNAMODB_TABLE_NAME', 'cloudsnap')
 table = dynamodb.Table(TABLE_NAME)
 
-# Define your asset CloudFront distribution domain here
-CLOUDFRONT_ASSET_DOMAIN = "https://dq6v2g6tyalrb.cloudfront.net/"
+# Get Cloudfront domain from terraform env for this lambda func
+CLOUDFRONT_ASSET_DOMAIN = os.environ["CLOUDFRONT_ASSET_DOMAIN"]
 
 def lambda_handler(event, context):
     print(f"Received event: {json.dumps(event)}")
     
     # Handle OPTIONS preflight requests for CORS (NO AUTH REQUIRED)
+    # Testing removal, CORS already handles by API
+    '''
     if event.get('httpMethod') == 'OPTIONS' or event.get('requestContext', {}).get('http', {}).get('method') == 'OPTIONS':
         return {
             "statusCode": 200,
             "headers": {
+                #Need to change this so it is not harcoded
                 "Access-Control-Allow-Origin": "https://dq6v2g6tyalrb.cloudfront.net/",
                 "Access-Control-Allow-Headers": "Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token",
                 "Access-Control-Allow-Methods": "GET,OPTIONS",
@@ -27,7 +30,7 @@ def lambda_handler(event, context):
             },
             "body": json.dumps({"message": "CORS preflight"})
         }
-    
+    '''
     try:
         # 1. EXTRACT USERNAME SECURELY FROM COGNITO CONTEXT
         try:
@@ -105,9 +108,6 @@ def create_response(status_code, body):
         "statusCode": status_code,
         "headers": {
             "Content-Type": "application/json",
-            "Access-Control-Allow-Origin": "https://dq6v2g6tyalrb.cloudfront.net/",
-            "Access-Control-Allow-Headers": "Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token",
-            "Access-Control-Allow-Methods": "GET,OPTIONS"
         },
         "body": json.dumps(body)
     }

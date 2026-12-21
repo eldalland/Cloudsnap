@@ -192,6 +192,7 @@ resource "aws_lambda_function" "image_processor" {
     variables = {
       PROCESSED_BUCKET = aws_s3_bucket.processed_bucket.id
       DYNAMODB_TABLE   = aws_dynamodb_table.image_metadata.name
+      CLOUDFRONT_ASSET_DOMAIN = "https://${aws_cloudfront_distribution.processed_images.domain_name}/"
     }
   }
 
@@ -215,6 +216,7 @@ resource "aws_lambda_function" "db_query" {
   environment {
     variables = {
       DYNAMODB_TABLE_NAME = aws_dynamodb_table.image_metadata.name
+      CLOUDFRONT_ASSET_DOMAIN = "https://${aws_cloudfront_distribution.processed_images.domain_name}/"
     }
   }
 
@@ -314,7 +316,7 @@ resource "aws_s3_bucket_cors_configuration" "bucket_cors" {
       "Authorization"
     ]
     allowed_methods = ["PUT", "POST", "GET", "HEAD"]
-    allowed_origins = ["https://dq6v2g6tyalrb.cloudfront.net"]
+    allowed_origins = ["https://${aws_cloudfront_distribution.static_site.domain_name}"]
     expose_headers  = ["ETag"]
     max_age_seconds = 3000
   }
